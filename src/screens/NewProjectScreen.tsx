@@ -85,7 +85,10 @@ const NewProjectScreen: React.FC = () => {
     setNilaiKontrakDisplay(formatted);
   };
 
-  const handleGoBack = () => navigation.goBack();
+  const handleGoBack = () => navigation.reset({
+    index: 0,
+    routes: [{ name: "Home" }],
+  });  
   const handleGoHome = () => navigation.replace('Home' as any);
 
   const handleSave = () => {

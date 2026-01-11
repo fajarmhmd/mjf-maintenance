@@ -4,6 +4,8 @@ import { useNavigation, useRoute } from "@react-navigation/native";
 import { LinearGradient } from "expo-linear-gradient";
 import { useFocusEffect } from '@react-navigation/native';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import AsyncStorage from '@react-native-async-storage/async-storage';
+
 import {
   Alert,
   Animated,
@@ -33,10 +35,36 @@ import {
 
 const { width, height } = Dimensions.get("window");
 
+const saveTransactionToProjectsStorage = async (
+  projectId: string,
+  transaction: any
+) => {
+  try {
+    const stored = await AsyncStorage.getItem('projects');
+    const projects = stored ? JSON.parse(stored) : [];
+
+    const index = projects.findIndex((p: any) => p.id === projectId);
+    if (index === -1) return;
+
+    projects[index].transactions = projects[index].transactions || [];
+    projects[index].transactions.push(transaction);
+
+    await AsyncStorage.setItem(
+      'projects',
+      JSON.stringify(projects)
+    );
+
+    console.log('✅ Transaction saved to AsyncStorage projects');
+  } catch (err) {
+    console.log('❌ Failed to save transaction to projects', err);
+  }
+};
+
+
 const CARD_WIDTH = width * 0.9;
-const CARD_HEIGHT = 220;
-const LIST_HEIGHT = 240; 
-const STACK_OFFSET_Y = 20;
+const CARD_HEIGHT = 225;
+const LIST_HEIGHT = 240;
+const STACK_OFFSET_Y = 10;
 const FarBottomY = CARD_HEIGHT * 1.5;
 
 type UpdateParams = ProjectParams & {
@@ -90,6 +118,7 @@ const TransactionHistoryItem: React.FC<{ transaction: TransactionType }> = ({ tr
   const iconName = isPemasukan ? 'arrow-down-circle' : 'arrow-up-circle';
   const iconColor = isPemasukan ? '#2ECC71' : '#E74C3C';
   const bgColor = isPemasukan ? '#E8F5E9' : '#FFEBEE';
+  
 
   return (
     <View style={styles.transactionItem}>
@@ -292,6 +321,8 @@ const ProjectDashboardScreen: React.FC = () => {
             setProjectData(updatedProject);
           }
           
+          
+          
           // Reload transactions dengan fallback
           const projectTransactions = getProjectTransactionsWithFallback(projectId);
           console.log('🔄 ProjectDashboard focus effect - Transactions loaded:', projectTransactions.length);
@@ -305,27 +336,28 @@ const ProjectDashboardScreen: React.FC = () => {
           
           // Handle new transaction from params dengan approach yang lebih robust
           const newTransaction = (route.params as any)?.newTransaction;
+
           if (newTransaction && newTransaction.projectId === projectId) {
             console.log('🔄 ProjectDashboard - New transaction received:', newTransaction);
-            
-            // PERBAIKAN: Tambahkan await di sini
+          
             const saved = await ensureTransactionSaved(projectId, newTransaction);
+          
             if (saved) {
-              console.log('✅ New transaction saved successfully');
-              
-              // Reload transactions setelah save
               const updatedTransactions = getProjectTransactionsWithFallback(projectId);
               setTransactions(updatedTransactions);
-              
-              // Update project data
+          
               const currentProject = getMockProjectDB().find(p => p.id === projectId);
               if (currentProject) {
                 setProjectData(currentProject);
               }
             }
-            
-            // Clear the param
-            navigation.setParams({ newTransaction: undefined } as any);
+          
+            await saveTransactionToProjectsStorage(
+              projectData.id,
+              newTransaction
+            );
+          
+            navigation.setParams({ newTransaction: undefined });
           }
         }
       };
@@ -337,6 +369,14 @@ const ProjectDashboardScreen: React.FC = () => {
       };
     }, [projectId, route.params, navigation])
   );
+
+  const handleGoToTableProject = useCallback(() => {
+    navigation.navigate("ProjectTable", {
+      projectId,
+      projectName: projectData.name,
+    });
+  }, [navigation, projectId, projectData.name]);
+  
 
   // PERBAIKAN: Tambah fungsi refresh manual
   const handleRefreshTransactions = useCallback(() => {
@@ -513,7 +553,7 @@ const ProjectDashboardScreen: React.FC = () => {
       },
     ]);
   };
-
+  
   const handleHapusProject = () => {
     closeMenu();
     
@@ -586,6 +626,13 @@ const ProjectDashboardScreen: React.FC = () => {
       focusedProject: projectData 
     });
   }, [navigation, projectData]);
+
+  const handleGoToProduct = useCallback(() => {
+    navigation.navigate("ProductScreen", {
+      projectId,
+    });
+  }, [navigation, projectId]);
+  
 
   useEffect(() => {
     Animated.timing(animatedIndex, {
@@ -732,50 +779,95 @@ const ProjectDashboardScreen: React.FC = () => {
         </View>
 
         <View style={styles.menuGrid}>
-            <TouchableOpacity 
-                style={styles.menuItem} 
-                activeOpacity={0.8}
-                onPress={handleGoToInputRevenue}
-            >
-                <View style={styles.menuIconWrap}>
-                  <Ionicons name="wallet-outline" size={31} color="#3A5FCD" />
-                </View>
-                <Text style={styles.menuText}>Pemasukan</Text>
-            </TouchableOpacity>
+          <TouchableOpacity 
+            style={styles.menuItem} 
+            activeOpacity={0.8}
+            onPress={handleGoToInputRevenue}
+          >
+            <View style={styles.menuIconWrap}>
+              <Ionicons name="wallet-outline" size={27} color="#3A5FCD" />
+            </View>
+            <Text style={styles.menuText}>Pemasukan</Text>
+          </TouchableOpacity>
 
-            <TouchableOpacity 
-                style={styles.menuItem} 
-                activeOpacity={0.8}
-                onPress={handleGoToInputExpense}
-            >
-                <View style={styles.menuIconWrap}>
-                  <Ionicons name="document-text-outline" size={31} color="#E74C3C" />
-                </View>
-                <Text style={styles.menuText}>Pengeluaran</Text>
-            </TouchableOpacity>
+          <TouchableOpacity 
+            style={styles.menuItem} 
+            activeOpacity={0.8}
+            onPress={handleGoToInputExpense}
+          >
+            <View style={styles.menuIconWrap}>
+              <Ionicons name="document-text-outline" size={27} color="#E74C3C" />
+            </View>
+            <Text style={styles.menuText}>Pengeluaran</Text>
+          </TouchableOpacity>
 
-            <TouchableOpacity 
-                style={styles.menuItem} 
-                activeOpacity={0.8}
-                onPress={handleGoToLaporan}
-            >
-                <View style={styles.menuIconWrap}>
-                  <Ionicons name="pie-chart-outline" size={31} color="#2ECC71" />
-                </View>
-                <Text style={styles.menuText}>Laporan</Text>
-            </TouchableOpacity>
+          <TouchableOpacity 
+            style={styles.menuItem} 
+            activeOpacity={0.8}
+            onPress={handleGoToLaporan}
+          >
+            <View style={styles.menuIconWrap}>
+              <Ionicons name="pie-chart-outline" size={27} color="#2ECC71" />
+            </View>
+            <Text style={styles.menuText}>Laporan</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity 
+            style={styles.menuItem} 
+            activeOpacity={0.8}
+            onPress={handleGoToProduct}
+          >
+            <View style={styles.menuIconWrap}>
+              <Ionicons name="cube-outline" size={27} color="#5C3EFF" />
+            </View>
+            <Text style={styles.menuText}>Produk</Text>
+          </TouchableOpacity>
+
+
+          <TouchableOpacity 
+            style={styles.menuItem} 
+            activeOpacity={0.8}
+            onPress={handleGoToTableProject}
+          >
+            <View style={styles.menuIconWrap}>
+              <Ionicons name="grid-outline" size={27} color="#0A8FDC" />
+            </View>
+            <Text style={styles.menuText}>Tabel Project</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity 
+            style={styles.menuItem} 
+            activeOpacity={0.8}
+            onPress={() =>
+              navigation.navigate('BuktiGambarScreen', {
+                projectId: projectData.id,
+                projectName: projectData.name,
+              })
+            }
+          >
+            <View style={styles.menuIconWrap}>
+              <Ionicons name="images-outline" size={27} color="#FF9800" />
+            </View>
+            <Text style={styles.menuText}>Bukti Gambar</Text>
+          </TouchableOpacity>
+
         </View>
+
+
+
 
         {/* PERBAIKAN: Section Header dengan Refresh Button */}
         <View style={styles.sectionHeader}>
           <Text style={styles.sectionTitle}>Histori Transaksi</Text>
           <TouchableOpacity onPress={handleRefreshTransactions}>
             <View style={styles.refreshButton}>
-              <Ionicons name="refresh" size={20} color="#5C75F0" />
+              <Ionicons name="refresh" size={18} color="#5C75F0" />
               <Text style={styles.refreshText}>{transactions.length}</Text>
             </View>
           </TouchableOpacity>
         </View>
+
+        
       </View>
 
       {/* SCROLLABLE CONTENT - Hanya histori yang bisa discroll */}
@@ -809,7 +901,7 @@ const ProjectDashboardScreen: React.FC = () => {
 
       {/* Fixed Bottom Button */}
       {/* PERBAIKAN: Home button menggunakan handleGoToHome */}
-      <View style={styles.bottomWrap}>
+      {/* <View style={styles.bottomWrap}>
         <TouchableOpacity
           style={styles.homeButton}
           activeOpacity={0.9}
@@ -820,7 +912,7 @@ const ProjectDashboardScreen: React.FC = () => {
             <Text style={styles.homeLabel}>Dashboard Utama</Text>
           </LinearGradient>
         </TouchableOpacity>
-      </View>
+      </View> */}
     </View>
   );
 };
@@ -885,7 +977,7 @@ const styles = StyleSheet.create({
     flexShrink: 1, 
   },
   headerSmall: { color: "#666", fontSize: 12, fontWeight: '500' },
-  headerTitle: { fontSize: 20, fontWeight: "900", color: "#0A0A0A" },
+  headerTitle: { fontSize: 15, fontWeight: "800", color: "#0A0A0A" },
   
   // ========== UPDATE: Menu Button Style ==========
   menuButton: {
@@ -895,7 +987,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     borderRadius: 12,
     marginTop: 35,
-    marginLeft: 130,
+    marginLeft: 120,
   },
   
   // ========== UPDATE: Menu Options Style ==========
@@ -941,7 +1033,7 @@ const styles = StyleSheet.create({
 
   cardsRowContainer: {
     height: LIST_HEIGHT, 
-    marginTop: 20,
+    marginTop: 10,
     marginBottom: 10,
     marginHorizontal: 18,
     overflow: 'hidden', 
@@ -1056,20 +1148,23 @@ const styles = StyleSheet.create({
   dotIndicatorContainer: {
     flexDirection: 'row',
     justifyContent: 'center',
-    marginBottom: 10,
+    // marginBottom: 3,
   },
   dot: {
-    height: 8,
-    width: 8,
-    borderRadius: 4,
-    marginHorizontal: 3,
+    height: 5,
+    width: 5,
+    borderRadius: 3,
+    marginHorizontal: 2,
   },
+  
 
   menuGrid: {
-    paddingHorizontal: 30,
+    paddingHorizontal: 35,
     flexDirection: "row",
-    justifyContent: "space-around",
-    marginBottom: 20,
+    flexWrap: "wrap",          // 🔑 INI KUNCINYA
+    // justifyContent: "space-evenly",
+    rowGap: 2,                // jarak baris atas & bawah
+    marginBottom: 7,
   },
   menuItem: {
     width: (width - 18 * 2 - 12 * 3) / 3,
@@ -1082,15 +1177,16 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 4, height: 4 },
     shadowOpacity: 0.3,
     shadowRadius: 8,
+    marginBottom: -16,
   },
   menuIconWrap: {
-    width: 60, 
-    height: 60,
+    width: 50, 
+    height: 50,
     borderRadius: 18,
     backgroundColor: "#fff",
     alignItems: "center",
     justifyContent: "center",
-    marginBottom: 6,
+    marginBottom: 5,
     shadowColor: "#000",
     shadowOffset: { width: 0, height: 0 },
     shadowOpacity: 0.1,
@@ -1112,22 +1208,24 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 12,
+    // marginBottom: ,
     paddingHorizontal: 18,
   },
   sectionTitle: {
-    fontWeight: "800",
-    fontSize: 18,
-    color: "#111",
+    fontWeight: "600",
+    fontSize: 16,
+    color: "#888",
+    marginBottom: -12,
   },
   refreshButton: {
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: '#F0F4FF',
     paddingHorizontal: 12,
-    paddingVertical: 6,
+    paddingVertical: 5,
     borderRadius: 12,
     gap: 4,
+    
   },
   refreshText: {
     fontSize: 12,

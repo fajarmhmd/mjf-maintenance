@@ -16,6 +16,10 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { captureRef } from 'react-native-view-shot';
 import * as Sharing from 'expo-sharing';
+import { Image } from 'react-native';
+
+
+
 
 // PERBAIKAN: Import fungsi untuk menghapus transaksi
 import { 
@@ -28,6 +32,8 @@ import {
 } from './HomeScreen';
 
 const { width } = Dimensions.get('window');
+
+
 
 type TransactionType = {
   id: string;
@@ -55,10 +61,14 @@ const formatRupiah = (amount: string) => {
   return parseInt(cleaned, 10).toLocaleString('id-ID');
 };
 
+
+
 const TransactionDetailScreen: React.FC = () => {
   const navigation = useNavigation<any>();
   const route = useRoute();
   const params = route.params as RouteParams;
+
+  
   
   // REF UNTUK MENARGETKAN VIEW STRUK
   const receiptRef = useRef<View>(null); 
@@ -170,7 +180,7 @@ const TransactionDetailScreen: React.FC = () => {
   };
 
   // PERBAIKAN: Fungsi konfirmasi penghapusan
-  const confirmDeleteTransaction = () => {
+  const confirmDeleteTransaction = async () => {
     if (params.transactions.length === 0) return;
 
     const transaction = params.transactions[0];
@@ -188,7 +198,7 @@ const TransactionDetailScreen: React.FC = () => {
 
     try {
       // Hapus transaksi dari project
-      const success = removeTransactionFromProject(projectId, transaction.id);
+      const success = await removeTransactionFromProject(projectId, transaction.id);
       
       if (success) {
         console.log('✅ Transaction deleted successfully');
@@ -270,8 +280,7 @@ const TransactionDetailScreen: React.FC = () => {
 
         <View style={styles.headerTextWrap}>
           <Text style={styles.headerSmall}>Struk Transaksi</Text>
-          <Text numberOfLines={1} style={styles.headerTitle}>
-            {params.projectName}
+            <Text numberOfLines={1} style={styles.headerTitle}>
           </Text>
         </View>
 
@@ -343,6 +352,7 @@ const TransactionDetailScreen: React.FC = () => {
                       <Text style={styles.itemDate}>{transaction.date}</Text>
                     </View>
                   </View>
+                  
                   
                   <View style={styles.itemRight}>
                     <Text style={[
@@ -424,8 +434,8 @@ const TransactionDetailScreen: React.FC = () => {
             </Text>
             
             <View style={styles.contactInfo}>
-              <Text style={styles.contactText}>Support: support@mjffinance.com</Text>
-              <Text style={styles.contactText}>Telp: (021) 1234-5678</Text>
+              <Text style={styles.contactText}>Support: mjffinance@gmai.com</Text>
+              <Text style={styles.contactText}>Telp: +62858-9221-6157</Text>
             </View>
           </View>
         </View>
@@ -454,17 +464,17 @@ const TransactionDetailScreen: React.FC = () => {
         </View>
 
         {/* Info untuk user */}
-        <View style={styles.infoBox}>
+        {/* <View style={styles.infoBox}>
           <Ionicons name="information-circle" size={20} color="#5C3EFF" />
           <Text style={styles.infoText}>
             • "Hapus" untuk menghapus transaksi ini dari sistem{'\n'}
             • "Share Struk" untuk membagikan struk sebagai gambar (PNG) melalui WhatsApp, Email, atau aplikasi lainnya
           </Text>
-        </View>
+        </View> */}
       </ScrollView>
 
       {/* Bottom Navigation */}
-      <View style={styles.bottomNavigation}>
+      {/* <View style={styles.bottomNavigation}>
         <TouchableOpacity
           style={styles.homeButton}
           activeOpacity={0.9}
@@ -480,7 +490,7 @@ const TransactionDetailScreen: React.FC = () => {
             <Text style={styles.homeButtonText}>Dashboard Utama</Text>
           </LinearGradient>
         </TouchableOpacity>
-      </View>
+      </View> */}
     </View>
   );
 };
@@ -492,14 +502,14 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     flexGrow: 1,
-    paddingBottom: 100,
+    paddingBottom: 80,
   },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingTop: 60,
+    paddingTop: 30,
     paddingHorizontal: 20,
-    paddingBottom: 20,
+    // paddingBottom: 0,
     backgroundColor: '#FFF',
     borderBottomWidth: 1,
     borderBottomColor: '#E7ECF3',
@@ -513,17 +523,21 @@ const styles = StyleSheet.create({
   },
   headerTextWrap: {
     flex: 1,
-    marginLeft: 12,
+    marginLeft: 3,
+    marginBottom: 'auto',
   },
   headerSmall: {
     color: '#666',
-    fontSize: 13,
-    fontWeight: '500',
+    fontSize: 15,
+    fontWeight: '600',
+    marginTop: 25,
   },
   headerTitle: {
     fontSize: 20,
     fontWeight: '900',
     color: '#0A0A0A',
+    // marginTop: 50,
+
   },
   headerPlaceholder: {
     width: 40,
@@ -797,7 +811,7 @@ const styles = StyleSheet.create({
   // PERBAIKAN: Styles untuk action buttons dengan layout baru
   actionButtons: {
     paddingHorizontal: 20,
-    marginBottom: 16,
+    marginBottom: 10,
   },
   buttonRow: {
     flexDirection: 'row',

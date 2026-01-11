@@ -333,7 +333,7 @@ const SaldoKasLaporanScreen: React.FC = () => {
         <View style={{ height: 100 }} />
       </ScrollView>
 
-      <View style={styles.bottomNavigation}>
+      {/* <View style={styles.bottomNavigation}>
         <TouchableOpacity
           style={styles.homeButton}
           activeOpacity={0.9}
@@ -349,7 +349,7 @@ const SaldoKasLaporanScreen: React.FC = () => {
             <Text style={styles.homeButtonText}>Dashboard Utama</Text>
           </LinearGradient>
         </TouchableOpacity>
-      </View>
+      </View> */}
     </View>
   );
 };

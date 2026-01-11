@@ -6,6 +6,12 @@ import { LinearGradient } from 'expo-linear-gradient';
 import React, { useCallback, useMemo, useState, useEffect } from 'react';
 import { Dimensions, ScrollView, StatusBar, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { BackHandler } from "react-native";
+
+import {
+  syncProjectToSupabase
+} from '../lib/syncService';
+
 
 const { width, height } = Dimensions.get('window');
 
@@ -23,6 +29,70 @@ export const saveProjectsToStorage = async (projects: ProjectParams[]) => {
     console.error('❌ Error saving projects:', error);
   }
 };
+
+// =========================
+// PRODUCT DB (GLOBAL)
+// =========================
+export type ProductType = {
+  id: string;
+  projectId: string;
+  name: string;
+  size: string;
+  material: string;
+  status: 'berjalan' | 'selesai';
+};
+
+const PRODUCT_KEY = "PROJECT_PRODUCTS";
+
+let PRODUCT_DB: ProductType[] = [];
+
+// Ambil produk per project
+export const getProjectProducts = async (
+  projectId: string
+): Promise<ProductType[]> => {
+  const raw = await AsyncStorage.getItem(PRODUCT_KEY);
+  const products: ProductType[] = raw ? JSON.parse(raw) : [];
+
+  return products.filter(p => p.projectId === projectId);
+};
+
+
+// Tambah produk
+export const addProductToProject = async (product: ProductType) => {
+  const raw = await AsyncStorage.getItem(PRODUCT_KEY);
+  const products: ProductType[] = raw ? JSON.parse(raw) : [];
+
+  products.push(product);
+
+  await AsyncStorage.setItem(PRODUCT_KEY, JSON.stringify(products));
+};
+// Update status produk
+export const updateProductStatus = async (
+  id: string,
+  status: "berjalan" | "selesai"
+) => {
+  const raw = await AsyncStorage.getItem(PRODUCT_KEY);
+  if (!raw) return;
+
+  const products: ProductType[] = JSON.parse(raw).map((p: ProductType) =>
+    p.id === id ? { ...p, status } : p
+  );
+
+  await AsyncStorage.setItem(PRODUCT_KEY, JSON.stringify(products));
+};
+
+export const deleteProduct = async (id: string) => {
+  const raw = await AsyncStorage.getItem(PRODUCT_KEY);
+  if (!raw) return;
+
+  const products: ProductType[] = JSON.parse(raw).filter(
+    (p: ProductType) => p.id !== id
+  );
+
+  await AsyncStorage.setItem(PRODUCT_KEY, JSON.stringify(products));
+};
+
+
 
 export const saveMasterSaldoToStorage = async (saldo: number) => {
   try {
@@ -167,6 +237,7 @@ type TransactionType = {
   projectId: string;
   projectName: string;
   timestamp: number;
+  imageUri?: string | null; // ✅ WAJIB ADA
 };
 
 type ProjectParams = {
@@ -522,6 +593,21 @@ export const initializeDataFromStorage = async () => {
       saldo: _MASTER_SALDO,
       transactions: storedTransactions.length
     });
+
+    // 🔄 SYNC PROJECT KE SUPABASE (BACKGROUND)
+    for (const project of _MOCK_PROJECT_DB) {
+      if (project.id === "master-saldo") continue;
+
+      syncProjectToSupabase({
+        id: project.id,
+        name: project.name,
+        keterangan: project.keterangan,
+        status: project.status,
+        nilaiKontrak: project.nilaiKontrak,
+        pengeluaran: project.pengeluaran,
+      });
+    }
+
     
     return true;
   } catch (error) {
@@ -545,7 +631,7 @@ const SaldoKasCard: React.FC<{ saldo: number }> = React.memo(({ saldo }) => {
       >
         <View style={saldoStyles.cardContent}>
           <Text style={saldoStyles.cardTitle}>Master Saldo</Text>
-          <Text style={saldoStyles.cardSubtitle}>MJF-Finance</Text>
+          <Text style={saldoStyles.cardSubtitle}>MJF Finance</Text>
           <Text style={[
             saldoStyles.cardAmount,
             { color: isNegative ? '#FFCDD2' : '#FFF' }
@@ -654,6 +740,17 @@ const HomeScreen: React.FC = () => {
   useFocusEffect(
     useCallback(() => {
       console.log('🏠 HomeScreen useFocusEffect - Checking for updates...');
+      const onBackPress = () => {
+        BackHandler.exitApp();
+        return true; // blokir back default
+      };
+  
+      const subscription = BackHandler.addEventListener(
+        "hardwareBackPress",
+        onBackPress
+      );
+
+      
       
       const processUpdates = async () => {
         const newProject = route.params?.newProject;
@@ -700,6 +797,7 @@ const HomeScreen: React.FC = () => {
             console.log('✅ HomeScreen - Existing project updated:', newProject.name);
           }
         }
+        
 
         // Handle project updates
         const projectsToProcess = [completedProject, updatedProject].filter(Boolean) as ProjectParams[];
@@ -822,6 +920,7 @@ const HomeScreen: React.FC = () => {
             console.log('⚠️ HomeScreen - Transaction already processed, skipping:', newTransaction.id);
           }
         }
+        
 
         if (changed) {
           _MOCK_PROJECT_DB = updatedDB;
@@ -857,7 +956,7 @@ const HomeScreen: React.FC = () => {
           console.log('🧹 HomeScreen cleanup - Cleared params');
         }
       };
-
+      
       processUpdates();
     }, [route.params, navigation, projects])
   );
@@ -902,7 +1001,7 @@ const HomeScreen: React.FC = () => {
       <View style={[styles.fixedTopContainer, { paddingHorizontal: PADDING_H }]}>
         <View style={styles.header}>
           <Text style={styles.greetingText}>Welcome,</Text>
-          <Text style={styles.titleText}>MJF-Finance</Text>
+          <Text style={styles.titleText}>MJF Finance</Text>
         </View>
 
         <SaldoKasCard saldo={saldoTotal} />
@@ -993,10 +1092,10 @@ const styles = StyleSheet.create({
   },
   historyTitle: { 
     fontSize: 14, 
-    fontWeight: 'bold', 
-    color: '#555', 
+    fontWeight: '700', 
+    color: '#888', 
     marginTop: 10, 
-    marginBottom: 12 
+    marginBottom: 7 
   },
   historyPlaceholderText: { 
     color: '#aaa', 

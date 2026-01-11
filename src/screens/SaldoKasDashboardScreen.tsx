@@ -35,9 +35,9 @@ import {
 const { width, height } = Dimensions.get("window");
 
 const CARD_WIDTH = width * 0.9;
-const CARD_HEIGHT = 220;
+const CARD_HEIGHT = 225;
 const LIST_HEIGHT = 240;
-const STACK_OFFSET_Y = 20;
+const STACK_OFFSET_Y = 10;
 const FarBottomY = CARD_HEIGHT * 1.5;
 
 const formatRupiah = (v: string | number | undefined) => {
@@ -224,6 +224,13 @@ const SaldoKasDashboardScreen: React.FC = () => {
   const handleGoBack = () => {
     // Kembali ke Home tanpa menumpuk stack
     navigation.navigate('Home');
+  };
+  
+  // Handler untuk Tabel Saldo Kas
+  const handleGoToTable = () => {
+    navigation.navigate("SaldoKasTable", {
+      from: 'saldoKasDashboard'
+    });
   };
 
   // PERBAIKAN: Handler untuk home button di bottom
@@ -543,7 +550,7 @@ const SaldoKasDashboardScreen: React.FC = () => {
                 onPress={handleGoToInputRevenue}
             >
                 <View style={styles.menuIconWrap}>
-                  <Ionicons name="wallet-outline" size={31} color="#3A5FCD" />
+                  <Ionicons name="wallet-outline" size={27} color="#3A5FCD" />
                 </View>
                 <Text style={styles.menuText}>Pemasukan</Text>
             </TouchableOpacity>
@@ -554,7 +561,7 @@ const SaldoKasDashboardScreen: React.FC = () => {
                 onPress={handleGoToInputExpense}
             >
                 <View style={styles.menuIconWrap}>
-                  <Ionicons name="document-text-outline" size={31} color="#E74C3C" />
+                  <Ionicons name="document-text-outline" size={27} color="#E74C3C" />
                 </View>
                 <Text style={styles.menuText}>Pengeluaran</Text>
             </TouchableOpacity>
@@ -565,10 +572,38 @@ const SaldoKasDashboardScreen: React.FC = () => {
                 onPress={handleGoToLaporan}
             >
                 <View style={styles.menuIconWrap}>
-                  <Ionicons name="pie-chart-outline" size={31} color="#2ECC71" />
+                  <Ionicons name="pie-chart-outline" size={27} color="#2ECC71" />
                 </View>
                 <Text style={styles.menuText}>Laporan</Text>
             </TouchableOpacity>
+
+            <TouchableOpacity 
+            style={styles.menuItem} 
+            activeOpacity={0.8}
+            onPress={handleGoToTable}
+          >
+            <View style={styles.menuIconWrap}>
+              <Ionicons name="grid-outline" size={27} color="#0A8FDC" />
+            </View>
+            <Text style={styles.menuText}>Tabel Kas</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity 
+            style={styles.menuItem} 
+            activeOpacity={0.8}
+            onPress={() =>
+              navigation.navigate('BuktiGambarScreen', {
+                projectId: 'master-saldo',
+                projectName: 'Saldo Kas',
+              })
+            }
+          >
+            <View style={styles.menuIconWrap}>
+              <Ionicons name="images-outline" size={27} color="#FF9800" />
+            </View>
+            <Text style={styles.menuText}>Bukti Gambar</Text>
+          </TouchableOpacity>
+
         </View>
 
         {/* Section Header dengan Refresh Button */}
@@ -576,7 +611,7 @@ const SaldoKasDashboardScreen: React.FC = () => {
           <Text style={styles.sectionTitle}>Histori Transaksi</Text>
           <TouchableOpacity onPress={handleRefreshWithDebug}>
             <View style={styles.refreshButton}>
-              <Ionicons name="refresh" size={20} color="#5C75F0" />
+              <Ionicons name="refresh" size={18} color="#5C75F0" />
               <Text style={styles.refreshText}>{transactions.length}</Text>
             </View>
           </TouchableOpacity>
@@ -623,7 +658,7 @@ const SaldoKasDashboardScreen: React.FC = () => {
 
       {/* Fixed Bottom Button */}
       {/* PERBAIKAN: Home button menggunakan handleGoToHome */}
-      <View style={styles.bottomWrap}>
+      {/* <View style={styles.bottomWrap}>
         <TouchableOpacity
           style={styles.homeButton}
           activeOpacity={0.9}
@@ -634,7 +669,7 @@ const SaldoKasDashboardScreen: React.FC = () => {
             <Text style={styles.homeLabel}>Dashboard Utama</Text>
           </LinearGradient>
         </TouchableOpacity>
-      </View>
+      </View> */}
     </View>
   );
 };
@@ -694,7 +729,7 @@ const styles = StyleSheet.create({
 
   cardsRowContainer: {
     height: LIST_HEIGHT,
-    marginTop: 20,
+    marginTop: 10,
     marginBottom: 10,
     marginHorizontal: 18,
     overflow: 'hidden',
@@ -809,37 +844,39 @@ const styles = StyleSheet.create({
   dotIndicatorContainer: {
     flexDirection: 'row',
     justifyContent: 'center',
-    marginBottom: 10,
+    // marginBottom: 10,
   },
   dot: {
-    marginTop: 3,
-    height: 8,
-    width: 8,
-    borderRadius: 4,
-    marginHorizontal: 3,
+    height: 5,
+    width: 5,
+    borderRadius: 3,
+    marginHorizontal: 2,
   },
 
   menuGrid: {
-    paddingHorizontal: 30,
+    paddingHorizontal: 35,
     flexDirection: "row",
-    justifyContent: "space-around",
-    marginBottom: 20,
+    flexWrap: "wrap",          // 🔑 INI KUNCINYA
+    // justifyContent: "space-evenly",
+    rowGap: 2,                // jarak baris atas & bawah
+    marginBottom: 7,
   },
   menuItem: {
     width: (width - 18 * 2 - 12 * 3) / 3,
-    height: 100,
+    height: 100, 
     backgroundColor: "#F7F9FB",
-    borderRadius: 18,
+    borderRadius: 18, 
     alignItems: "center",
     justifyContent: "center",
     shadowColor: "#A6B1C5",
     shadowOffset: { width: 4, height: 4 },
     shadowOpacity: 0.3,
     shadowRadius: 8,
+    marginBottom: -16,
   },
   menuIconWrap: {
-    width: 60,
-    height: 60,
+    width: 50,
+    height: 50,
     borderRadius: 18,
     backgroundColor: "#fff",
     alignItems: "center",
@@ -865,13 +902,14 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 12,
+    // marginBottom: 12,
     paddingHorizontal: 18,
   },
   sectionTitle: {
-    fontWeight: "800",
-    fontSize: 18,
-    color: "#111",
+    fontWeight: "600",
+    fontSize: 16,
+    color: "#888",
+    marginBottom: -10,
   },
   refreshButton: {
     flexDirection: 'row',

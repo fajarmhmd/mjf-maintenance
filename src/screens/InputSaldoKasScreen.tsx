@@ -1,31 +1,59 @@
 // [file name]: InputSaldoKasScreen.tsx
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation, useRoute } from '@react-navigation/native';
-import { LinearGradient } from 'expo-linear-gradient';
 import React, { useState } from 'react';
 import {
   Alert,
-  Dimensions,
   ScrollView,
   StatusBar,
   StyleSheet,
   Text,
   TextInput,
   TouchableOpacity,
-  View
+  View,
+  Modal,
+  Pressable,
 } from 'react-native';
 
 import {
-  updateMasterSaldo,
-  decreaseMasterSaldo,
   addTransactionToProject,
-  getMasterSaldo,
-  getAllTransactions,
-  recalculateMasterSaldo
 } from './HomeScreen';
 
-const { width } = Dimensions.get('window');
+import * as ImagePicker from 'expo-image-picker';
+import { Image } from 'react-native';
+import { saveImagePermanently } from '../utils/ImageStorage';
 
+import {
+  syncSaldoKasToSupabase,
+  uploadImageToSupabase,
+  syncSaldoKasBuktiToSupabase,
+} from '../lib/syncService';
+
+
+
+
+
+/* =========================
+   CATEGORY (Hanya untuk Pengeluaran)
+========================= */
+type ExpenseCategory =
+  | 'Kasbon'
+  | 'Material'
+  | 'Konsumtif'
+  | 'Transport'
+  | 'Dana Tak Terduga';
+
+const EXPENSE_CATEGORIES: ExpenseCategory[] = [
+  'Kasbon',
+  'Material',
+  'Konsumtif',
+  'Transport',
+  'Dana Tak Terduga',
+];
+
+/* =========================
+   TYPES
+========================= */
 type TransactionType = {
   id: string;
   type: 'pemasukan' | 'pengeluaran';
@@ -36,39 +64,67 @@ type TransactionType = {
   projectId: string;
   projectName: string;
   timestamp: number;
+  category?: ExpenseCategory; // Hanya untuk pengeluaran
+  imageUri?: string | null; // ✅ TAMBAHKAN INI
 };
 
 type RouteParams = {
   type: 'pemasukan' | 'pengeluaran';
 };
 
+/* =========================
+   FORMAT FUNCTION
+========================= */
 const formatNumber = (num: string): string => {
   const cleaned = num.replace(/[^0-9]/g, '');
   if (!cleaned) return '';
   return parseInt(cleaned, 10).toLocaleString('id-ID');
 };
 
-const formatRupiah = (amount: number): string => {
-  const isNegative = amount < 0;
-  const absoluteAmount = Math.abs(amount);
-  const formatted = 'Rp. ' + absoluteAmount.toLocaleString('id-ID');
-  return isNegative ? `- ${formatted}` : formatted;
-};
-
+/* =========================
+   SCREEN COMPONENT
+========================= */
 const InputSaldoKasScreen: React.FC = () => {
   const navigation = useNavigation<any>();
   const route = useRoute();
   const params = route.params as RouteParams;
+
+  const [imageUri, setImageUri] = useState<string | null>(null);
+  const pickImage = async () => {
+    try {
+      const { status } =
+        await ImagePicker.requestMediaLibraryPermissionsAsync();
+  
+      if (status !== 'granted') {
+        Alert.alert('Izin ditolak', 'Akses galeri diperlukan');
+        return;
+      }
+  
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        quality: 0.7,
+      });
+  
+      if (result.canceled) return;
+  
+      const sourceUri = result.assets[0].uri;
+      const permanentPath = await saveImagePermanently(sourceUri);
+  
+      setImageUri(permanentPath);
+    } catch (err) {
+      console.log('❌ pickImage saldo kas error:', err);
+      Alert.alert('Gagal', 'Gambar tidak bisa disimpan');
+    }
+  };
+  
   
   const type = params?.type || 'pemasukan';
 
   const [name, setName] = useState('');
   const [nominal, setNominal] = useState('');
   const [keterangan, setKeterangan] = useState('');
-  
-  const [isNameFocused, setIsNameFocused] = useState(false);
-  const [isNominalFocused, setIsNominalFocused] = useState(false);
-  const [isKeteranganFocused, setIsKeteranganFocused] = useState(false);
+  const [category, setCategory] = useState<ExpenseCategory | null>(null);
+  const [categoryModalVisible, setCategoryModalVisible] = useState(false);
 
   const handleNominalChange = (text: string) => {
     const cleaned = text.replace(/[^0-9]/g, '');
@@ -77,30 +133,13 @@ const InputSaldoKasScreen: React.FC = () => {
   
   const displayedNominal = formatNumber(nominal);
 
-  // PERBAIKAN: Fungsi untuk menghitung total saldo kas dari transaksi
-  const calculateTotalSaldoKas = (): number => {
-    const masterTransactions = getAllTransactions().filter((t: TransactionType) => 
-      t.projectId === 'master-saldo' || t.projectName === "Master Saldo Kas"
-    );
+  const handleSave = async () => {
+    // Validasi berdasarkan jenis transaksi
+    if (type === 'pengeluaran' && !category) {
+      Alert.alert('Lengkapi Data', 'Kategori wajib diisi untuk pengeluaran.');
+      return;
+    }
     
-    const totalPemasukan = masterTransactions
-      .filter((t: TransactionType) => t.type === 'pemasukan')
-      .reduce((sum: number, t: TransactionType) => {
-        const nominalValue = parseInt(t.nominal.replace(/[^0-9]/g, '') || '0', 10);
-        return sum + nominalValue;
-      }, 0);
-    
-    const totalPengeluaran = masterTransactions
-      .filter((t: TransactionType) => t.type === 'pengeluaran')
-      .reduce((sum: number, t: TransactionType) => {
-        const nominalValue = parseInt(t.nominal.replace(/[^0-9]/g, '') || '0', 10);
-        return sum + nominalValue;
-      }, 0);
-    
-    return totalPemasukan - totalPengeluaran;
-  };
-
-  const handleSave = () => {
     if (!name || !nominal) {
         Alert.alert("Data Belum Lengkap", `Mohon isi Nama ${type === 'pemasukan' ? 'Pemasukan' : 'Pengeluaran'} dan Nominal.`);
         return;
@@ -112,500 +151,396 @@ const InputSaldoKasScreen: React.FC = () => {
         return;
     }
 
-    // Buat objek transaksi
+    // PERBAIKAN: Buat objek transaksi dengan cara yang aman untuk TypeScript
     const newTransaction: TransactionType = {
       id: 'trx_master_' + Date.now().toString(),
       type: type,
       name: name,
-      keterangan: keterangan,
       nominal: String(nominalValue),
-      date: new Date().toLocaleDateString('id-ID', {
-        day: 'numeric',
-        month: 'short',
-        year: 'numeric'
-      }),
+      date: new Date().toLocaleDateString('id-ID'),
       projectId: 'master-saldo',
       projectName: "Master Saldo Kas",
       timestamp: Date.now(),
+      imageUri: imageUri || null, // ✅ INI WAJIB DITAMBAHKAN
     };
 
-    // PERBAIKAN BESAR: Logic yang benar sesuai permintaan
-    let updatedMasterSaldo = getMasterSaldo();
-    let totalSaldoAfterTransaction = calculateTotalSaldoKas();
-
-    console.log('💰 InputSaldoKas - Before transaction:', {
-      currentMasterSaldo: updatedMasterSaldo,
-      currentTotalSaldo: totalSaldoAfterTransaction,
-      type,
-      nominalValue
-    });
-
-    if (type === 'pemasukan') {
-      // PERBAIKAN: INPUT PEMASUKAN - Master Saldo DIKURANGI, Total Saldo Kas DITAMBAHI
-      updatedMasterSaldo = decreaseMasterSaldo(nominalValue); // Master saldo berkurang
-      totalSaldoAfterTransaction = totalSaldoAfterTransaction + nominalValue; // Total saldo kas bertambah
-      
-      console.log('💰 Pemasukan - Effects:', {
-        masterSaldoBefore: updatedMasterSaldo + nominalValue,
-        masterSaldoAfter: updatedMasterSaldo,
-        totalSaldoBefore: calculateTotalSaldoKas(),
-        totalSaldoAfter: totalSaldoAfterTransaction
-      });
-    } else {
-      // INPUT PENGELUARAN: Total Saldo Kas DIKURANGI, Master Saldo TIDAK BERUBAH
-      totalSaldoAfterTransaction = totalSaldoAfterTransaction - nominalValue;
-      // Master saldo tetap sama untuk pengeluaran
-      
-      console.log('💰 Pengeluaran - Effects:', {
-        masterSaldo: updatedMasterSaldo,
-        totalSaldoBefore: calculateTotalSaldoKas(),
-        totalSaldoAfter: totalSaldoAfterTransaction
-      });
+    // Tambahkan keterangan jika ada
+    if (keterangan.trim()) {
+      newTransaction.keterangan = keterangan;
     }
 
-    // Simpan transaksi ke "master-saldo" project
-    const added = addTransactionToProject('master-saldo', newTransaction);
-
-    if (!added) {
-      Alert.alert("Peringatan", "Transaksi sudah ada (duplikat). Data sudah diperbarui.");
+    // PERBAIKAN: Tambahkan kategori hanya jika type adalah pengeluaran DAN category tidak null
+    if (type === 'pengeluaran' && category) {
+      newTransaction.category = category;
     }
 
-    console.log('✅ InputSaldoKas - Transaction saved:', {
+    // PERUBAHAN PENTING: Hanya simpan transaksi, TIDAK mempengaruhi Master Saldo di Home
+    console.log('💾 Simpan transaksi Saldo Kas:', {
       type,
       nominalValue,
-      masterSaldoAfter: updatedMasterSaldo,
-      totalSaldoAfter: totalSaldoAfterTransaction
+      name,
+      category
     });
+
+    const added = await addTransactionToProject(
+      'master-saldo',
+      newTransaction
+    );
+    
+    if (added) {
+      // sync supabase (background)
+      syncSaldoKasToSupabase({
+        id: newTransaction.id,
+        type: newTransaction.type,
+        name: newTransaction.name,
+        keterangan: newTransaction.keterangan ?? '',
+        nominal: newTransaction.nominal,
+        category: newTransaction.category ?? null,
+        date: newTransaction.date,
+        timestamp: newTransaction.timestamp,
+      });
+    
+      // upload bukti jika ada
+      if (imageUri) {
+        uploadImageToSupabase(
+          imageUri,
+          'saldo-kas-bukti',
+          newTransaction.id
+        ).then((url) => {
+          if (url) {
+            syncSaldoKasBuktiToSupabase(
+              newTransaction.id,
+              url
+            );
+          }
+        });
+      }
+    
+      navigation.goBack();
+    }
+    
+    
+    
+
+    console.log('✅ Transaksi Saldo Kas berhasil disimpan');
 
     // Navigasi ke screen success
     navigation.replace("SuccessInputTransaction", {
       type: type,
       amount: String(nominalValue),
       name,
-      keterangan,
+      keterangan: keterangan || '',
       projectName: "Master Saldo Kas",
       projectId: 'master-saldo',
       isMasterSaldo: true,
       nominalValue,
       newTransaction,
-      masterSaldoUpdate: updatedMasterSaldo,
-      totalSaldoUpdate: totalSaldoAfterTransaction,
     });
   };
 
-  const getInputStyle = (isFocused: boolean) => ({
-    ...styles.input,
-    borderColor: isFocused ? (type === 'pemasukan' ? '#5C75F0' : '#E74C3C') : '#E7ECF3',
-    backgroundColor: isFocused ? '#fff' : '#F7F9FB',
-    shadowOpacity: isFocused ? 0.1 : 0.05,
-    borderWidth: isFocused ? 1.5 : 1,
-  });
-
-  const getTextAreaStyle = (isFocused: boolean) => ({
-    ...styles.textArea,
-    borderColor: isFocused ? (type === 'pemasukan' ? '#5C75F0' : '#E74C3C') : '#E7ECF3',
-    backgroundColor: isFocused ? '#fff' : '#F7F9FB',
-    shadowOpacity: isFocused ? 0.1 : 0.05,
-    borderWidth: isFocused ? 1.5 : 1,
-  });
-
-  const getButtonStyle = () => ({
-    ...styles.saveButton,
-    backgroundColor: type === 'pemasukan' ? '#E6E9FC' : '#FFEBEE',
-  });
-
-  const getButtonTextStyle = () => ({
-    ...styles.saveButtonText,
-    color: type === 'pemasukan' ? '#5C3EFF' : '#E74C3C',
-  });
-
-  // PERBAIKAN: Hitung preview yang benar
-  const calculatePreview = () => {
-    const nominalValue = parseInt(nominal || '0');
-    const currentTotalSaldo = calculateTotalSaldoKas();
-    
-    if (type === 'pemasukan') {
-      // Pemasukan: Total Saldo Kas bertambah
-      return currentTotalSaldo + nominalValue;
-    } else {
-      // Pengeluaran: Total Saldo Kas berkurang
-      return currentTotalSaldo - nominalValue;
-    }
-  };
-
-  const previewTotalSaldo = calculatePreview();
-  const currentTotalSaldo = calculateTotalSaldoKas();
-  const currentMasterSaldo = getMasterSaldo();
-
   return (
     <View style={styles.screen}>
-      <StatusBar barStyle="dark-content" backgroundColor="#F7F9FB" />
-      
+      <StatusBar barStyle="dark-content" backgroundColor="#F4F5F7" />
+
+      {/* HEADER - Style sama dengan input pemasukan/pengeluaran proyek */}
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.headerBack}>
-            <Ionicons name="chevron-back" size={24} color="#222" />
+        <TouchableOpacity onPress={() => navigation.goBack()}>
+          <Ionicons name="chevron-back" size={24} color="#000" />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>
-          Input {type === 'pemasukan' ? 'Pemasukan' : 'Pengeluaran'}
+          Input {type === 'pemasukan' ? 'Pemasukan' : 'Pengeluaran'} 
         </Text>
       </View>
 
-      <ScrollView 
-        style={styles.scrollView}
-        contentContainerStyle={styles.scrollContent}
+      {/* FORM */}
+      <ScrollView
         showsVerticalScrollIndicator={false}
+        contentContainerStyle={{ paddingBottom: 140 }}
       >
-        <View style={styles.content}>
-          <Text style={styles.sectionTitle}>DETAIL INFORMATION</Text>
-
-          {/* Info yang lebih jelas tentang efek transaksi */}
-          <View style={styles.infoBox}>
-            <Ionicons 
-              name={type === 'pemasukan' ? 'information-circle' : 'warning'} 
-              size={20} 
-              color={type === 'pemasukan' ? '#5C75F0' : '#E74C3C'} 
-            />
-            <View style={styles.infoTextContainer}>
-              <Text style={styles.infoTitle}>
-                {type === 'pemasukan' ? 'Pemasukan dari Master Saldo' : 'Pengeluaran dari Total Saldo Kas'}
-              </Text>
-              <Text style={styles.infoDescription}>
-                {type === 'pemasukan' 
-                  ? `Master Saldo akan DIKURANGI ${formatRupiah(parseInt(nominal || '0'))} dan Total Saldo Kas akan DITAMBAHKAN ${formatRupiah(parseInt(nominal || '0'))}`
-                  : `Total Saldo Kas akan DIKURANGI ${formatRupiah(parseInt(nominal || '0'))} (Master Saldo tidak berubah)`}
-              </Text>
-            </View>
-          </View>
-
+        <View style={styles.card}>
           <Text style={styles.label}>
             Nama {type === 'pemasukan' ? 'Pemasukan' : 'Pengeluaran'}
           </Text>
           <TextInput
-              style={getInputStyle(isNameFocused)}
-              placeholder={type === 'pemasukan' ? "Contoh: Setoran Tunai" : "Contoh: Biaya Operasional"}
-              value={name}
-              onChangeText={setName}
-              onFocus={() => setIsNameFocused(true)}
-              onBlur={() => setIsNameFocused(false)}
+            style={styles.input}
+            placeholder={type === 'pemasukan' ? "Contoh: Setoran Tunai" : "Contoh: Biaya Operasional"}
+            value={name}
+            onChangeText={setName}
           />
+
+          {/* KATEGORY INPUT - Hanya untuk Pengeluaran (sama seperti InputExpenseScreen) */}
+          {type === 'pengeluaran' && (
+            <>
+              <Text style={styles.label}>Kategori</Text>
+              <TouchableOpacity
+                style={styles.input}
+                onPress={() => setCategoryModalVisible(true)}
+                activeOpacity={0.8}
+              >
+                <Text style={{ color: category ? '#111' : '#999' }}>
+                  {category ?? 'Pilih Kategori'}
+                </Text>
+              </TouchableOpacity>
+            </>
+          )}
 
           <Text style={styles.label}>Nominal</Text>
           <TextInput
-              style={getInputStyle(isNominalFocused)}
-              placeholder="Contoh: 1.000.000"
-              value={displayedNominal}
-              onChangeText={handleNominalChange}
-              keyboardType="numeric"
-              onFocus={() => setIsNominalFocused(true)}
-              onBlur={() => setIsNominalFocused(false)}
+            style={styles.input}
+            keyboardType="numeric"
+            placeholder="0"
+            value={displayedNominal}
+            onChangeText={handleNominalChange}
           />
+
+          <Text style={styles.label}>Bukti Transaksi</Text>
+
+          <TouchableOpacity
+            style={[styles.input, { alignItems: 'center', justifyContent: 'center' }]}
+            onPress={pickImage}
+          >
+            <Ionicons name="image-outline" size={22} color="#666" />
+            <Text style={{ color: '#666', marginTop: 6 }}>
+              {imageUri ? 'Ganti Gambar' : 'Pilih Gambar'}
+            </Text>
+          </TouchableOpacity>
+
+          {imageUri && (
+            <Image
+              source={{ uri: imageUri }}
+              style={{
+                marginTop: 12,
+                width: '100%',
+                height: 180,
+                borderRadius: 14,
+              }}
+              resizeMode="cover"
+            />
+          )}
+
 
           <Text style={styles.label}>Keterangan</Text>
           <TextInput
-              style={getTextAreaStyle(isKeteranganFocused)}
-              placeholder="Tambahkan keterangan (opsional)"
-              value={keterangan}
-              onChangeText={setKeterangan}
-              multiline={true}
-              numberOfLines={4}
-              textAlignVertical="top"
-              onFocus={() => setIsKeteranganFocused(true)}
-              onBlur={() => setIsKeteranganFocused(false)}
+            style={[styles.input, styles.textArea]}
+            placeholder="Opsional"
+            value={keterangan}
+            onChangeText={setKeterangan}
+            multiline
           />
-
-          {/* Info saldo dengan detail yang jelas
-          <View style={styles.balanceInfo}>
-            <View style={styles.balanceRow}>
-              <Text style={styles.balanceLabel}>Master Saldo Saat Ini:</Text>
-              <Text style={[
-                styles.balanceAmount,
-                { color: currentMasterSaldo < 0 ? '#E74C3C' : '#2ECC71' }
-              ]}>
-                {formatRupiah(currentMasterSaldo)}
-              </Text>
-            </View>
-            
-            <View style={styles.balanceRow}>
-              <Text style={styles.balanceLabel}>Total Saldo Kas Saat Ini:</Text>
-              <Text style={[
-                styles.balanceAmount,
-                { color: currentTotalSaldo < 0 ? '#E74C3C' : '#2ECC71' }
-              ]}>
-                {formatRupiah(currentTotalSaldo)}
-              </Text>
-            </View>
-            
-            {type === 'pemasukan' && (
-              <View style={styles.balanceRow}>
-                <Text style={styles.balanceLabel}>Master Saldo Setelah:</Text>
-                <Text style={[
-                  styles.balanceAmount,
-                  { color: (currentMasterSaldo - parseInt(nominal || '0')) < 0 ? '#E74C3C' : '#2ECC71' }
-                ]}>
-                  {formatRupiah(currentMasterSaldo - parseInt(nominal || '0'))}
-                </Text>
-              </View>
-            )}
-          </View> */}
-
-          {/* Preview Transaksi
-          <View style={styles.transactionPreview}>
-            <Text style={styles.previewLabel}>Preview Transaksi:</Text>
-            <View style={styles.previewRow}>
-              <Text style={styles.previewText}>Jenis:</Text>
-              <Text style={[styles.previewValue, { color: type === 'pemasukan' ? '#2ECC71' : '#E74C3C' }]}>
-                {type === 'pemasukan' ? 'PEMASUKAN' : 'PENGELUARAN'}
-              </Text>
-            </View>
-            <View style={styles.previewRow}>
-              <Text style={styles.previewText}>Nominal:</Text>
-              <Text style={[styles.previewValue, { color: type === 'pemasukan' ? '#2ECC71' : '#E74C3C' }]}>
-                {formatRupiah(parseInt(nominal || '0'))}
-              </Text>
-            </View>
-            <View style={styles.previewRow}>
-              <Text style={styles.previewText}>Total Saldo Kas Setelah:</Text>
-              <Text style={[styles.previewValue, { 
-                color: previewTotalSaldo < 0 ? '#E74C3C' : '#2ECC71',
-                fontWeight: '800'
-              }]}>
-                {formatRupiah(previewTotalSaldo)}
-                {previewTotalSaldo < 0 && ' (MINUS)'}
-              </Text>
-            </View>
-          </View> */}
-
-          <TouchableOpacity 
-            style={getButtonStyle()} 
-            onPress={handleSave}
-            disabled={!name || !nominal}
-          >
-            <Text style={getButtonTextStyle()}>
-              Simpan {type === 'pemasukan' ? 'Pemasukan' : 'Pengeluaran'}
+          
+          {/* INFO SEDERHANA - Menunjukkan ini untuk Saldo Kas */}
+          <View style={[
+            styles.simpleInfoBox,
+            { 
+              backgroundColor: type === 'pemasukan' ? '#E6F7FF' : '#FFF0F0',
+              borderColor: type === 'pemasukan' ? '#91D5FF' : '#FFA39E'
+            }
+          ]}>
+            <Ionicons 
+              name="wallet" 
+              size={16} 
+              color={type === 'pemasukan' ? '#1890FF' : '#FF4D4F'} 
+            />
+            <Text style={[
+              styles.simpleInfoText,
+              { color: type === 'pemasukan' ? '#1890FF' : '#FF4D4F' }
+            ]}>
+              Transaksi ini akan dicatat dalam riwayat Saldo Kas
             </Text>
-          </TouchableOpacity>
+          </View>
         </View>
+
+        {/* SAVE BUTTON - Style sesuai type */}
+        <TouchableOpacity 
+          style={[
+            styles.saveButton, 
+            { 
+              backgroundColor: type === 'pemasukan' ? '#5C3EFF' : '#FF6A6A',
+            }
+          ]} 
+          onPress={handleSave}
+          disabled={(!name || !nominal) || (type === 'pengeluaran' && !category)}
+        >
+          <Text style={styles.saveText}>
+            Simpan {type === 'pemasukan' ? 'Pemasukan' : 'Pengeluaran'}
+          </Text>
+        </TouchableOpacity>
       </ScrollView>
 
-      <View style={styles.bottomWrap}>
-        <TouchableOpacity
-          style={styles.homeButton}
-          activeOpacity={0.9}
-          onPress={() => navigation.navigate("Home")}
+      {/* MODAL KATEGORI - Hanya untuk Pengeluaran (sama seperti InputExpenseScreen) */}
+      {type === 'pengeluaran' && (
+        <Modal
+          visible={categoryModalVisible}
+          transparent
+          animationType="slide"
+          onRequestClose={() => setCategoryModalVisible(false)}
         >
-          <LinearGradient colors={["#5C3EFF", "#6C56F0"]} style={styles.homeInner}>
-            <Ionicons name="home" size={20} color="#fff" />
-            <Text style={styles.homeLabel}>Dashboard Utama</Text>
-          </LinearGradient>
-        </TouchableOpacity>
-      </View>
+          <Pressable
+            style={styles.modalOverlay}
+            onPress={() => setCategoryModalVisible(false)}
+          >
+            <Pressable style={styles.bottomSheet} onPress={() => {}}>
+              <Text style={styles.modalTitle}>Pilih Kategori</Text>
+
+              {EXPENSE_CATEGORIES.map((item) => (
+                <TouchableOpacity
+                  key={item}
+                  style={styles.categoryItem}
+                  onPress={() => {
+                    setCategory(item);
+                    setCategoryModalVisible(false);
+                  }}
+                >
+                  <Text style={styles.categoryText}>{item}</Text>
+                </TouchableOpacity>
+              ))}
+
+              <TouchableOpacity
+                style={styles.cancelButton}
+                onPress={() => setCategoryModalVisible(false)}
+              >
+                <Text style={styles.cancelText}>Batal</Text>
+              </TouchableOpacity>
+            </Pressable>
+          </Pressable>
+        </Modal>
+      )}
     </View>
   );
 };
 
+export default InputSaldoKasScreen;
+
+/* =========================
+   STYLES
+========================= */
 const styles = StyleSheet.create({
-  screen: { 
-    flex: 1, 
-    backgroundColor: "#F7F9FB" 
+  screen: {
+    flex: 1,
+    backgroundColor: '#F4F5F7',
   },
-  scrollView: { flex: 1 },
-  scrollContent: { flexGrow: 1, paddingBottom: 100 },
-  header: { 
-    flexDirection: 'row', 
-    alignItems: 'center', 
-    paddingTop: 60, 
-    paddingHorizontal: 24, 
-    paddingBottom: 20 
-  },
-  headerBack: { 
-    width: 40, 
-    height: 40, 
-    justifyContent: "center", 
-    alignItems: "center", 
-    borderRadius: 12, 
-    marginRight: 10 
-  },
-  headerTitle: { 
-    fontSize: 24, 
-    fontWeight: '900', 
-    color: '#0A0A0A' 
-  },
-  content: { 
-    flex: 1, 
-    paddingHorizontal: 24, 
-    paddingTop: 10, 
-    paddingBottom: 20 
-  },
-  sectionTitle: { 
-    fontSize: 12, 
-    fontWeight: '600', 
-    color: '#9AA4B2', 
-    marginBottom: 20 
-  },
-  
-  infoBox: {
+
+  /* HEADER */
+  header: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
-    backgroundColor: '#F0F2FF',
-    padding: 16,
-    borderRadius: 12,
-    borderLeftWidth: 4,
-    borderLeftColor: '#5C75F0',
-    marginBottom: 20,
-    gap: 12,
+    alignItems: 'center',
+    paddingTop: 50,
+    paddingHorizontal: 20,
+    paddingBottom: 15,
+    marginBottom: 5,
+    shadowOpacity: 0.06,
+    shadowColor: '#000',
+    backgroundColor: '#FFF',
+    elevation: 4,
+    shadowRadius: 10,
+    borderRadius: 28,
   },
-  infoTextContainer: {
+  headerTitle: {
+    fontSize: 20,
+    fontWeight: '700',
+    marginLeft: 8,
+    color: '#000',
+  },
+
+  /* CARD FORM */
+  card: {
+    backgroundColor: '#FFF',
+    borderRadius: 20,
+    marginHorizontal: 20,
+    padding: 20,
+    marginTop: 10,
+    elevation: 4,
+  },
+
+  label: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#666',
+    marginBottom: 6,
+    marginTop: 12,
+  },
+
+  input: {
+    backgroundColor: '#F7F8FA',
+    borderRadius: 14,
+    paddingHorizontal: 16,
+    paddingVertical: 13,
+    fontSize: 15,
+    color: '#111',
+  },
+
+  textArea: {
+    height: 90,
+    textAlignVertical: 'top',
+  },
+
+  /* SIMPLE INFO BOX */
+  simpleInfoBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 12,
+    borderRadius: 10,
+    borderWidth: 1,
+    marginTop: 16,
+    gap: 8,
+  },
+  simpleInfoText: {
+    fontSize: 12,
+    fontWeight: '500',
     flex: 1,
   },
-  infoTitle: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: '#5C75F0',
-    marginBottom: 4,
-  },
-  infoDescription: {
-    fontSize: 12,
-    color: '#5C75F0',
-    lineHeight: 16,
-  },
 
-  label: { 
-    fontSize: 15, 
-    fontWeight: '600', 
-    color: '#333', 
-    marginBottom: 6, 
-    marginTop: 15 
-  },
-  input: { 
-    width: '100%', 
-    minHeight: 50, 
-    borderRadius: 14, 
-    paddingHorizontal: 16, 
-    paddingVertical: 12, 
-    fontSize: 16, 
-    color: '#333', 
-    shadowColor: "#000", 
-    shadowOffset: { width: 0, height: 2 }, 
-    shadowOpacity: 0.05, 
-    shadowRadius: 6, 
-    elevation: 4 
-  },
-  textArea: { 
-    width: '100%', 
-    minHeight: 100, 
-    borderRadius: 14, 
-    paddingHorizontal: 16, 
-    paddingVertical: 12, 
-    fontSize: 16, 
-    color: '#333', 
-    shadowColor: "#000", 
-    shadowOffset: { width: 0, height: 2 }, 
-    shadowOpacity: 0.05, 
-    shadowRadius: 6, 
-    elevation: 4, 
-    textAlignVertical: 'top' 
-  },
-  
-  balanceInfo: {
-    marginTop: 20,
-    padding: 16,
-    backgroundColor: '#FFF',
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: '#E7ECF3',
-  },
-  balanceRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
+  /* SAVE BUTTON */
+  saveButton: {
+    marginHorizontal: 20,
+    marginTop: 18,
+    borderRadius: 14,
+    height: 48,
+    justifyContent: 'center',
     alignItems: 'center',
-    marginBottom: 8,
+    elevation: 4,
   },
-  balanceLabel: {
-    fontSize: 14,
-    color: '#666',
-    fontWeight: '500',
-  },
-  balanceAmount: {
-    fontSize: 16,
+  saveText: {
+    color: '#FFF',
+    fontSize: 15,
     fontWeight: '700',
   },
 
-  transactionPreview: { 
-    marginTop: 20, 
-    padding: 16, 
-    backgroundColor: '#F8FAFF', 
-    borderRadius: 12, 
-    borderWidth: 1, 
-    borderColor: '#E7ECF3' 
+  /* MODAL STYLES (untuk pengeluaran) */
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.35)',
+    justifyContent: 'flex-end',
   },
-  previewLabel: { 
-    fontSize: 14, 
-    color: '#666', 
-    fontWeight: '600', 
-    marginBottom: 12 
+  bottomSheet: {
+    backgroundColor: '#FFF',
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    padding: 24,
   },
-  previewRow: { 
-    flexDirection: 'row', 
-    justifyContent: 'space-between', 
-    alignItems: 'center', 
-    marginBottom: 8 
+  modalTitle: {
+    fontSize: 16,
+    fontWeight: '800',
+    textAlign: 'center',
+    marginBottom: 16,
   },
-  previewText: { 
-    fontSize: 13, 
-    color: '#666' 
+  categoryItem: {
+    paddingVertical: 14,
+    borderBottomWidth: 1,
+    borderBottomColor: '#EEE',
   },
-  previewValue: { 
-    fontSize: 13, 
+  categoryText: {
+    textAlign: 'center',
+    fontSize: 15,
+    fontWeight: '600',
+  },
+  cancelButton: { 
+    marginTop: 16, 
+    paddingVertical: 14 
+  },
+  cancelText: { 
+    textAlign: 'center', 
+    color: '#E53935', 
     fontWeight: '700' 
-  },
-  
-  saveButton: { 
-    marginTop: 30, 
-    width: '100%', 
-    height: 54, 
-    borderRadius: 14, 
-    justifyContent: 'center', 
-    alignItems: 'center', 
-    shadowOffset: { width: 0, height: 4 }, 
-    shadowOpacity: 0.2, 
-    shadowRadius: 8, 
-    elevation: 8 
-  },
-  saveButtonText: { 
-    fontSize: 18, 
-    fontWeight: '700' 
-  },
-  
-  bottomWrap: { 
-    position: "absolute", 
-    bottom: 25, 
-    left: 0, 
-    right: 0, 
-    alignItems: "center" 
-  },
-  homeButton: { 
-    width: width * 0.55, 
-    height: 50, 
-    borderRadius: 25, 
-    overflow: "hidden", 
-    elevation: 12, 
-    shadowColor: "#5C3EFF", 
-    shadowOffset: { width: 0, height: 8 }, 
-    shadowOpacity: 0.4, 
-    shadowRadius: 10 
-  },
-  homeInner: { 
-    flex: 1, 
-    justifyContent: "center", 
-    alignItems: "center", 
-    flexDirection: "row", 
-    gap: 10 
-  },
-  homeLabel: { 
-    color: "#fff", 
-    fontWeight: "700", 
-    fontSize: 16 
   },
 });
-
-export default InputSaldoKasScreen;

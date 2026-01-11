@@ -296,8 +296,8 @@ const TransactionDetailScreen: React.FC = () => {
             </Text>
             
             <View style={styles.contactInfo}>
-              <Text style={styles.contactText}>Support: support@mjffinance.com</Text>
-              <Text style={styles.contactText}>Telp: (021) 1234-5678</Text>
+              <Text style={styles.contactText}>Support: mjffinance@gmai.com</Text>
+              <Text style={styles.contactText}>Telp: +62858-9221-6157</Text>
             </View>
           </View>
         </View>
@@ -324,7 +324,7 @@ const TransactionDetailScreen: React.FC = () => {
       </ScrollView>
 
       {/* Bottom Navigation */}
-      <View style={styles.bottomNavigation}>
+      {/* <View style={styles.bottomNavigation}>
         <TouchableOpacity
           style={styles.homeButton}
           activeOpacity={0.9}
@@ -340,7 +340,7 @@ const TransactionDetailScreen: React.FC = () => {
             <Text style={styles.homeButtonText}>Dashboard Utama</Text>
           </LinearGradient>
         </TouchableOpacity>
-      </View>
+      </View> */}
     </View>
   );
 };
@@ -357,9 +357,9 @@ const styles = StyleSheet.create({
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingTop: 60,
+    paddingTop: 20,
     paddingHorizontal: 20,
-    paddingBottom: 20,
+    // paddingBottom: 20,
     backgroundColor: '#FFF',
     borderBottomWidth: 1,
     borderBottomColor: '#E7ECF3',

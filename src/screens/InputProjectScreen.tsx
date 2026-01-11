@@ -67,10 +67,7 @@ const InputProjectScreen: React.FC = () => {
   };
   
   // Fungsi navigasi yang memanggil rute dari ActionCard
-  const handleCardPress = (action: keyof RootStackParamList) => {
-    // Pastikan `action` di sini adalah nama rute yang valid
-    navigation.navigate(action);
-  };
+
 
   return (
     <View style={styles.container}>
@@ -87,20 +84,23 @@ const InputProjectScreen: React.FC = () => {
       <ScrollView contentContainerStyle={styles.scrollContent}>
         
         {/* Tombol New Project >> Navigasi ke NewProjectScreen */}
+
+        
+        {/* Tombol My Project >> Navigasi ke MyProjectScreen (belum dibuat) */}
         <ActionCard 
           title="New Project" 
           subtitle="Buat kategori Project" 
           iconSet="new"
-          onPress={() => handleCardPress('NewProject')} // <<-- HARUS MEMANGGIL 'NewProject'
+          onPress={() => navigation.navigate('NewProject')}
         />
-        
-        {/* Tombol My Project >> Navigasi ke MyProjectScreen (belum dibuat) */}
+
         <ActionCard 
           title="My Project" 
           subtitle="Daftar Project" 
           iconSet="my"
-          onPress={() => handleCardPress('MyProject')}
+          onPress={() => navigation.navigate('MyProject')}
         />
+
         
         <View style={{ height: height * 0.15 }} />
         

@@ -106,11 +106,12 @@ const MyProjectScreen: React.FC = () => {
   };
 
   // Handle perubahan status project
-  const handleStatusChange = (project: ProjectParams, newStatus: "Sedang Berjalan" | "Selesai") => {
-    if (project.status === newStatus) {
-      return; // Tidak perlu update jika status sama
-    }
-
+  const handleStatusChange = async (
+    project: ProjectParams,
+    newStatus: "Sedang Berjalan" | "Selesai"
+  ) => {
+    if (project.status === newStatus) return;
+  
     Alert.alert(
       `Ubah Status ke ${newStatus}`,
       `Apakah Anda yakin ingin mengubah status project "${project.name}" menjadi "${newStatus}"?`,
@@ -118,25 +119,25 @@ const MyProjectScreen: React.FC = () => {
         { text: "Batal", style: "cancel" },
         {
           text: "Ya, Ubah",
-          onPress: () => {
-            const updateSuccess = updateProjectInDB(project.id, { status: newStatus });
-            
+          onPress: async () => {
+            const updateSuccess = await updateProjectInDB(project.id, { status: newStatus });
+  
             if (updateSuccess) {
-              // Update local state
               const updatedProjects = projects.map(p =>
                 p.id === project.id ? { ...p, status: newStatus } : p
               );
               setProjects(updatedProjects);
-              
+  
               Alert.alert("Berhasil", `Status project berhasil diubah menjadi "${newStatus}"`);
             } else {
               Alert.alert("Error", "Gagal mengubah status project");
             }
-          }
-        }
+          },
+        },
       ]
     );
   };
+  
 
   // Clear search
   const handleClearSearch = () => {
@@ -410,9 +411,9 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingTop: 60,
+    paddingTop: 40,
     paddingHorizontal: 20,
-    paddingBottom: 20,
+    paddingBottom: 10,
     backgroundColor: '#FFF',
     borderBottomWidth: 1,
     borderBottomColor: '#E7ECF3',

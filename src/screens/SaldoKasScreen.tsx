@@ -25,6 +25,7 @@ type TransactionType = {
   description: string;
   date: string;
   projectId?: string;
+  imageUrl?: string | null;
 };
 
 type ProjectType = {
@@ -419,7 +420,7 @@ const SaldoKasScreen = () => {
       </ScrollView>
 
       {/* Bottom Navigation */}
-      <View style={styles.bottomNavigation}>
+      {/* <View style={styles.bottomNavigation}>
         <TouchableOpacity
           style={styles.homeButton}
           onPress={() => navigation.navigate('Home')}
@@ -434,7 +435,7 @@ const SaldoKasScreen = () => {
             <Text style={styles.homeButtonText}>Dashboard Utama</Text>
           </LinearGradient>
         </TouchableOpacity>
-      </View>
+      </View> */}
     </View>
   );
 };

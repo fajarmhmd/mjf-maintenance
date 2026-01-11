@@ -26,6 +26,16 @@ import TransactionDetailScreen from '../screens/TransactionDetailScreen';
 import WelcomeScreen from '../screens/WelcomeScreen';
 import InputSaldoKasScreen from '../screens/InputSaldoKasScreen';
 import SaldoKasDashboardScreen from '../screens/SaldoKasDashboardScreen';
+import ProductScreen from '../screens/ProductScreen';
+import AddProductScreen from '../screens/AddProductScreen';
+import ProjectTableScreen from '../screens/ProjectTableScreen';
+import SaldoKasTableScreen from '../screens/SaldoKasTableScreen';
+import BuktiGambarListScreen from '../screens/BuktiGambarListScreen';
+import BuktiGambarScreen from '../screens/BuktiGambarScreen';
+import ImagePreviewScreen from '../screens/ImagePreviewScreen';
+
+
+
 
 // Import Utilities
 import { getOnboardingStatus } from '../utils/storage';
@@ -41,6 +51,8 @@ export type TransactionType = {
   projectId: string;
   projectName: string;
   timestamp: number;
+  imageUri?: string | null; // 🔥 INI KUNCI UTAMA
+
 };
 
 // --- DEFINISI TIPE PROYEK (SHARED TYPE) ---
@@ -169,7 +181,30 @@ const AppNavigator: React.FC = () => {
         <Stack.Screen name="LaporanProject" component={LaporanProjectScreen} />
         <Stack.Screen name="SaldoKasDashboard" component={SaldoKasDashboardScreen} />
         <Stack.Screen name="InputSaldoKas" component={InputSaldoKasScreen} />
-    </Stack.Navigator>
+        <Stack.Screen name="ProductScreen" component={ProductScreen} />
+        <Stack.Screen name="AddProductScreen" component={AddProductScreen} />
+        <Stack.Screen name="ProjectTable" component={ProjectTableScreen} />
+        <Stack.Screen name="BuktiGambarList" component={BuktiGambarListScreen} />
+        <Stack.Screen 
+  name="SaldoKasTable" 
+  component={SaldoKasTableScreen}
+  options={{ 
+    headerShown: false,
+    title: 'Tabel Saldo Kas'
+  }}
+/>
+<Stack.Screen
+  name="BuktiGambarScreen"
+  component={BuktiGambarScreen}
+/>
+<Stack.Screen
+  name="ImagePreviewScreen"
+  component={ImagePreviewScreen}
+  options={{ headerShown: false }}
+/>
+
+
+  </Stack.Navigator>
   );
 };
 

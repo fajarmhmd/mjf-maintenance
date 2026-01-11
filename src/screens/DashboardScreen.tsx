@@ -266,7 +266,7 @@ const styles = StyleSheet.create({
     fontSize: 18,
     fontWeight: '800',
     color: '#0A0A0A',
-    marginBottom: 16,
+    marginBottom: 10,
   },
   actionsRow: {
     flexDirection: 'row',
@@ -313,7 +313,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 8,
+    marginBottom: 5,
   },
   historyLeft: {
     flexDirection: 'row',

@@ -53,7 +53,11 @@ const DetailInputProjectScreen: React.FC = () => {
 
   const formattedNominal = formatRupiah(nominal);
 
-  const handleGoBack = () => navigation.goBack();
+  const handleGoBack = () => navigation.reset({
+    index: 0,
+    routes: [{ name: "Home" }],
+  });
+  
 
   // Jika ingin kembali ke Home (mis. dari tombol Home di bawah)
   const handleGoHome = () => {
